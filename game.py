@@ -1,10 +1,26 @@
 import pygame as pg
+import sounddevice as ds
+import numpy as np
 from random import randint
 
 # --- НАЛАШТУВАННЯ ---
 WIDTH, HEIGHT = 1200, 800
 GAP_SIZE = 280
 PIPE_WIDTH = 140
+THRESH = 0.03
+
+mic_level = 0
+
+pg.mixer.init()
+pg.mixer.music.load("sounds/Gazan-67-Six-seven-_-Official-music-video.mp3")
+pg.mixer.music.play(-1)
+
+def audio_cb(indata, frames, time, status):
+    global mic_level
+    rms = np.sqrt(np.mean(indata ** 2))
+    mic_level = 0.5 * mic_level + 0.35 * rms
+
+
 
 class Game:
     def __init__(self):
@@ -15,7 +31,7 @@ class Game:
         self.font = pg.font.Font(None, 80)
 
         # Ресурси
-        self.bg = pg.transform.scale(pg.image.load('images/background.png'),
+        self.bg = pg.transform.scale(pg.image.load('images/background (3).png'),
                                      (WIDTH, HEIGHT))
         self.bird_img = pg.transform.scale(pg.image.load('images/player.png'),
                                            (90, 70))
@@ -23,6 +39,9 @@ class Game:
 
         self.reset()
 
+        self.snd_flap = pg.mixer.Sound('sounds/flap.ogg')
+        self.snd_coin = pg.mixer.Sound('sounds/coin.ogg')
+        self.snd_collision = pg.mixer.Sound('sounds/collision.ogg')
     def reset(self):
         self.bird = pg.Rect(150, HEIGHT // 2, 90, 70)
         self.pipes = []
@@ -45,15 +64,20 @@ class Game:
         if flip: img = pg.transform.flip(img, False, True)
         self.screen.blit(img, (rect.x, rect.y))
 
-    def jump_action(self):
-        if not self.lose:
-            self.vel = self.jump
+
 
     def update(self):
         if not self.lose:
             # Фізика падіння
-            self.vel += self.gravity
-            self.bird.y += self.vel
+            if mic_level > THRESH:
+                if self.vel >= 0:
+                    self.snd_flap.play()
+                self.vel = self.jump
+            else:
+                self.vel += self.gravity
+
+                self.bird.y += self.vel
+
 
             if self.bird.bottom > HEIGHT or self.bird.top < 0:
                 self.lose = True
@@ -95,9 +119,11 @@ while True:
         if e.type == pg.QUIT:
             exit()
         if e.type == pg.KEYDOWN:
-            if e.key == pg.K_SPACE: # Стрибок на пробіл
-                game.jump_action()
             if e.key == pg.K_r and game.lose: # Перезапуск
                 game.reset()
 
-    game.clock.tick(60)
+            if game.lose and mic_level > THRESH * 4:
+                game.reset()
+
+
+            game.clock.tick(60)
